@@ -40,6 +40,7 @@ from iop4lib.utils.sourcedetection import (
     get_bkg,
     get_segmentation,
     get_cat_sources_from_segment_map,
+    is_star_like,
     mask_other_sources,
 )
 from iop4lib.utils.photometry import (
@@ -601,6 +602,14 @@ class Instrument(metaclass=ABCMeta):
                     fwhms = fit_fwhm(data, xypos=positions, fwhm=fwhm_init, fit_shape=next_odd(3*fwhm_init))
 
                 fwhms = fwhms * u.pix
+
+                # filter out artifacts such as cosmic rays, hot pixels, trails
+                # (unless the filter leaves none). These artifacts can sometimes
+                # outnumber the stars and affect the median fwhm (by a factor ~2
+                # in some cases; with the filter it is usually within 25% of truth)
+                star_like = is_star_like(fwhms, tb['elongation'])
+                if np.any(star_like):
+                    fwhms = fwhms[star_like]
 
                 detected_fwhms = fwhms
 

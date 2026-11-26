@@ -113,6 +113,37 @@ def test_polarimetry_sigma_clip():
     assert np.hypot(q_clip-0.03, u_clip+0.02) < 0.003
     assert np.hypot(q_noclip-0.03, u_noclip+0.02) > 0.005
 
+def test_star_like_fwhm():
+    """ The image fwhm is estimated from star-like detections only (no cosmic rays or satellite trails) """
+    import warnings
+    import numpy as np
+    import astropy.units as u
+    from photutils.psf import fit_fwhm
+    from iop4lib.utils.sourcedetection import get_segmentation, get_cat_sources_from_segment_map, is_star_like
+
+    rng = np.random.default_rng(0)
+    y, x = np.mgrid[:400, :400]
+    sigma = 4/2.355 # stars with fwhm 4 px (2" at 0.5"/px)
+    data = rng.normal(0, 1, x.shape)
+    for x0, y0 in rng.uniform(20, 380, (10, 2)):
+        data += 300*np.exp(-((x-x0)**2+(y-y0)**2)/(2*sigma**2))
+    for x0, y0 in rng.integers(10, 390, (40, 2)): # cosmic rays, more numerous than the stars
+        data[y0, x0] += 500
+    data += 50*np.exp(-(y-0.5*x-50)**2/(2*1.5**2)) # satellite trail
+
+    segment_map, convolved_data = get_segmentation(data, fwhm=1, npixels=6, threshold=4)
+    _, positions, tb = get_cat_sources_from_segment_map(segment_map, data, convolved_data)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fwhms = fit_fwhm(data, xypos=positions, fwhm=6, fit_shape=13) * u.pix
+
+    with u.set_enabled_equivalencies(u.pixel_scale(0.5*u.arcsec/u.pix)):
+        star_like = is_star_like(fwhms, tb['elongation'])
+
+    assert np.nanmedian(fwhms).value < 2 # all detections: dominated by the cosmic rays
+    assert np.sum(star_like) == 10 # only the stars
+    assert np.nanmedian(fwhms[star_like]).value == approx(4, rel=0.1)
+
 @pytest.mark.django_db(transaction=True)
 def test_host_correction_data_load(load_test_catalog):
     r""" Check that the host correction data can be correctly loaded """

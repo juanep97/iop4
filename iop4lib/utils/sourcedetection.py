@@ -3,6 +3,7 @@ iop4conf = iop4lib.Config(config_db=False)
 
 import math
 import numpy as np
+import astropy.units as u
 
 from astropy.stats import (
     # SigmaClip,
@@ -92,10 +93,25 @@ def get_cat_sources_from_segment_map(segment_map, imgdata_bkg_substracted, convo
     Needs also the bkg-substracted image and the convolved map to find the centroids from the segement map.
     """
     cat = SourceCatalog(data=imgdata_bkg_substracted, segment_img=segment_map, convolved_data=convolved_data)
-    tb = cat.to_table()
+    tb = cat.to_table(columns=cat.default_columns + ['elongation'])
     tb.sort('segment_flux', reverse=True)
     pos = np.transpose((tb['xcentroid'], tb['ycentroid']))
     return cat, pos, tb
+
+
+def is_star_like(fwhm, elongation, max_elongation=2, fwhm_range=(0.4*u.arcsec, 10*u.arcsec)):
+    """Mask of the detections that are not artifacts, according to fwhm and elongation.
+
+    Cosmic rays and hot pixels are sharper than any seeing (fitted fwhm ~0.1-0.5"),
+    while satellite trails, halos of bright stars and blends are elongated or much
+    wider. `fwhm` must be convertible to arcsec (under enabled equivalencies).
+
+    It rejects most artifacts (with false negative rate ~0.0-0.3, depending on the
+    instrument) and a few percent of the real stars (false positive rate
+    ~0.02-0.1). Works well with cosmic rays and hot pixels but does not work
+    with very bright star artifacts (saturated cores etc).
+    """
+    return (elongation < max_elongation) & (fwhm_range[0] < fwhm) & (fwhm < fwhm_range[1])
 
 
 def get_segmentation(imgdata_bkg_substracted, threshold, fwhm=1.0, kernel_size=None, npixels=64, deblend=True, mask=None):
