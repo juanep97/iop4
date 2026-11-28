@@ -43,6 +43,7 @@ class CAFOS(InstrumentHWP):
     gain_e_adu = 1.45
 
     saturation_level = 65000 # saturates at 65535; a bit lower to include stars peaking just below it
+
     field_width_arcmin = 34.0
     field_height_arcmin = 34.0
 

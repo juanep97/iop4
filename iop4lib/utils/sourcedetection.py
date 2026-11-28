@@ -143,7 +143,6 @@ def is_star_like(fwhm, elongation, max_elongation=2, fwhm_range=(0.4*u.arcsec, 1
     """
     return (elongation < max_elongation) & (fwhm_range[0] < fwhm) & (fwhm < fwhm_range[1])
 
-
 def near_saturated(positions, saturated, r_core=5, r_factor=8):
     """Mask of the detections that are saturated stars or close to one.
 
@@ -172,7 +171,8 @@ def near_saturated(positions, saturated, r_core=5, r_factor=8):
     yc, xc = np.transpose(ndimage.center_of_mass(saturated, labels, stars))
     dist = np.hypot(positions[:, 0, None] - xc, positions[:, 1, None] - yc)
     return np.any(dist < r_factor*np.sqrt(n_sat), axis=1)
-    
+
+
 def mask_other_sources_from_centroids(data, r, fwhm, exclude=None):
     
     # bkg_box_size = next_odd(10*fwhm)

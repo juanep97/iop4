@@ -543,6 +543,7 @@ class AndorT150(OSNCCDCamera):
     gain_e_adu = 4.5
 
     saturation_level = 63500 # saturated pixels are at ~63750-65250
+
     field_width_arcmin = 7.92
     field_height_arcmin = 7.92
 
@@ -557,6 +558,7 @@ class RoperT90(OSNCCDCamera):
     gain_e_adu = 7.14
 
     saturation_level = 64000 # it saturates at 65535 (some pixels from ~64250)
+
     field_width_arcmin = 13.2
     field_height_arcmin = 13.2
 
