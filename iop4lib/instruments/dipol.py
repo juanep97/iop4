@@ -1143,14 +1143,30 @@ class DIPOL(InstrumentHWP):
             - CPA: zero-angle (deg)
         """
 
+        # Values in R (used for all bands; B and V have too few standards), fitted
+        # per period (q_inst, u_inst and CPA together) on the polarization
+        # standards 2023-09 .. 2026-11. Periods: change points of the nightly
+        # u_inst (Bayesian blocks), each with >= 3 different standards; a period
+        # starts on its first night with standards. Values in % and degrees,
+        # errors are those of the fit.
+        periods = [
+            # start (UTC)        q_inst  dq    u_inst  du    CPA   dCPA
+            ("2000-01-01 12:00", +0.00, 0.02, -3.79, 0.01, 42.4, 0.1),
+            ("2023-10-25 12:00", +0.10, 0.02, -4.11, 0.02, 42.5, 0.1),
+            ("2025-10-18 12:00", +0.04, 0.06, -4.51, 0.04, 42.8, 0.4),
+            ("2026-06-28 12:00", -0.03, 0.05, -4.81, 0.04, 43.1, 0.3),
+        ]
+
+        _, q, dq, u, du, cpa, dcpa = [p for p in periods if Time(p[0]).jd <= reducedfit.juliandate][-1]
+
         # compute_stokes_HWP_fit_rel_nonideal:
         instr_pol_dict = {
-            'q_inst' :  +0.04 / 100,
-            'dq_inst':   0.07 / 100,
-            'u_inst' :  -4.55 / 100,
-            'du_inst':   0.07 / 100,
-            'CPA'    :  41.0,
-            'dCPA'   :  3.0,
+            'q_inst' :  q / 100,
+            'dq_inst':  dq / 100,
+            'u_inst' :  u / 100,
+            'du_inst':  du / 100,
+            'CPA'    :  cpa,
+            'dCPA'   :  dcpa,
         }
 
         return instr_pol_dict
