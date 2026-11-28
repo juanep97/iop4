@@ -513,6 +513,8 @@ class AndorT90(OSNCCDCamera):
     arcsec_per_pix = 0.387
     gain_e_adu = 4.5
 
+    saturation_level = 63500 # saturated pixels are at ~63750-65250
+
     @classmethod
     def build_wcs(self, reducedfit: 'ReducedFit', *args, **kwargs):
         r""" Overriden for OSN-T090
@@ -539,6 +541,9 @@ class AndorT150(OSNCCDCamera):
 
     arcsec_per_pix = 0.232
     gain_e_adu = 4.5
+
+    saturation_level = 63500 # saturated pixels are at ~63750-65250
+
     field_width_arcmin = 7.92
     field_height_arcmin = 7.92
 
@@ -551,6 +556,9 @@ class RoperT90(OSNCCDCamera):
 
     arcsec_per_pix = 0.387
     gain_e_adu = 7.14
+
+    saturation_level = 64000 # it saturates at 65535 (some pixels from ~64250)
+
     field_width_arcmin = 13.2
     field_height_arcmin = 13.2
 

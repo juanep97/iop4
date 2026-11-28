@@ -40,6 +40,8 @@ from iop4lib.utils.sourcedetection import (
     get_bkg,
     get_segmentation,
     get_cat_sources_from_segment_map,
+    is_star_like,
+    near_saturated,
     mask_other_sources,
 )
 from iop4lib.utils.photometry import (
@@ -110,6 +112,12 @@ class Instrument(metaclass=ABCMeta):
             If dark current is not negligible, set `required_masters = ['masterbias', 'masterdark', 'masterflat']` in the subclass.
         """
         raise NotImplementedError
+
+    saturation_level = None
+    """ Raw counts above which pixels are considered saturated (None if unknown). Saturated
+    stars and their surroundings are excluded from the image fwhm estimate. The values in
+    the subclasses are a bit below where the saturated pixels start in the histogram of raw
+    pixel values (500 random light frames per instrument). """
 
     # Class methods (you should be using these from the Instrument class, not subclasses)
 
@@ -598,9 +606,21 @@ class Instrument(metaclass=ABCMeta):
 
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", category=AstropyUserWarning)
-                    fwhms = fit_fwhm(data, xypos=positions, fwhm=fwhm_init, fit_shape=next_odd(3*fwhm_init))
+                    fwhms = fit_fwhm(data, xypos=positions, fwhm=fwhm_init, fit_shape=next_odd(3*fwhm_init), mask=data.mask)
 
                 fwhms = fwhms * u.pix
+
+                # filter out artifacts such as cosmic rays, hot pixels, trails
+                # (unless the filter leaves none). These artifacts can sometimes
+                # outnumber the stars and affect the median fwhm (by a factor ~2
+                # in some cases; with the filter it is usually within 25% of truth)
+                star_like = is_star_like(fwhms, tb['elongation'])
+                # and saturated stars, their halos and diffraction spikes
+                if cls.saturation_level is not None:
+                    saturated = np.ma.getdata(redf.rawfit.mdata) >= cls.saturation_level
+                    star_like &= ~near_saturated(positions, saturated)
+                if np.any(star_like):
+                    fwhms = fwhms[star_like]
 
                 detected_fwhms = fwhms
 
