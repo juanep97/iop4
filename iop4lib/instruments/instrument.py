@@ -606,7 +606,7 @@ class Instrument(metaclass=ABCMeta):
 
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", category=AstropyUserWarning)
-                    fwhms = fit_fwhm(data, xypos=positions, fwhm=fwhm_init, fit_shape=next_odd(3*fwhm_init))
+                    fwhms = fit_fwhm(data, xypos=positions, fwhm=fwhm_init, fit_shape=next_odd(3*fwhm_init), mask=data.mask)
 
                 fwhms = fwhms * u.pix
 
