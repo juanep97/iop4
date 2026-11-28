@@ -144,6 +144,21 @@ def test_star_like_fwhm():
     assert np.sum(star_like) == 10 # only the stars
     assert np.nanmedian(fwhms[star_like]).value == approx(4, rel=0.1)
 
+def test_near_saturated():
+    """ Detections on or near a saturated star are flagged, scaled by its size; saturated pixels without detections (e.g. a bad row) are ignored """
+    import numpy as np
+    from iop4lib.utils.sourcedetection import near_saturated
+
+    saturated = np.zeros((400, 400), dtype=bool)
+    saturated[98:103, 98:103] = True # saturated star of 25 px: excluded within 8*5 = 40 px
+    saturated[0, :] = True # bad row, no detection on it
+
+    positions = np.array([[100, 100], # the saturated star
+                          [130, 100], # halo or spike piece, 30 px away
+                          [160, 100], # star 60 px away
+                          [200, 10]]) # star 9 px from the bad row
+    assert list(near_saturated(positions, saturated)) == [True, True, False, False]
+
 @pytest.mark.django_db(transaction=True)
 def test_host_correction_data_load(load_test_catalog):
     r""" Check that the host correction data can be correctly loaded """

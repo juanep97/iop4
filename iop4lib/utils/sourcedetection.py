@@ -115,7 +115,7 @@ def is_star_like(fwhm, elongation, max_elongation=2, fwhm_range=(0.4*u.arcsec, 1
     return (elongation < max_elongation) & (fwhm_range[0] < fwhm) & (fwhm < fwhm_range[1])
 
 
-def near_saturated(positions, saturated, r_core=5, r_factor=20):
+def near_saturated(positions, saturated, r_core=5, r_factor=8):
     """Mask of the detections that are saturated stars or close to one.
 
     A saturated star is a group of saturated pixels with a detection within
@@ -125,13 +125,13 @@ def near_saturated(positions, saturated, r_core=5, r_factor=20):
     detections within `r_factor * sqrt(number of saturated pixels of the star)` of
     its center are excluded.
 
-    r_factor = 20 was chosen from DIPOL wide-field frames of Mrk 421 and OP 313
-    with all detections classified by eye: the artifacts of saturated stars
-    (halo structures, spike fragments) were within 14.4 sqrt(N) of them, and all
-    real objects beyond 23 sqrt(N). In fields with many stars (frames of all
-    instruments with saturated stars) it removes ~16% of the real stars, those
-    near saturated ones, without changing the image fwhm (within 25% of that of
-    the catalog stars in all of them).
+    Performance on frames with saturated stars (detections classified by eye;
+    artifacts include the saturated stars):
+    - After is_star_like (as for the image fwhm), r_factor = 8 is best: artifacts
+      missed (FNR) 0.03 for CAFOS/Andor/Roper and 0.16 for DIPOL; real objects
+      removed (FPR) 0.03 and 0.11, the latter mostly by is_star_like itself.
+    - Alone, the best factor depends on the instrument: ~8 for CAFOS/Andor/Roper
+      (FNR 0.51, FPR 0.02) and ~20 for DIPOL (FNR 0.44, FPR 0.03).
     """
     labels, _ = ndimage.label(ndimage.binary_dilation(saturated, iterations=r_core))
     x, y = np.round(positions).astype(int).T
