@@ -56,6 +56,8 @@ class DIPOL(InstrumentHWP):
     
     gain_e_adu = 1
 
+    saturation_level = 65000 # it saturates at 65532
+
     required_masters = ['masterbias', 'masterflat', 'masterdark']
 
     # pre computed pairs distances to use in the astrometric calibrations

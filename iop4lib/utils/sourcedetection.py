@@ -3,6 +3,7 @@ iop4conf = iop4lib.Config(config_db=False)
 
 import math
 import numpy as np
+from scipy import ndimage
 import astropy.units as u
 
 from astropy.stats import (
@@ -112,6 +113,36 @@ def is_star_like(fwhm, elongation, max_elongation=2, fwhm_range=(0.4*u.arcsec, 1
     with very bright star artifacts (saturated cores etc).
     """
     return (elongation < max_elongation) & (fwhm_range[0] < fwhm) & (fwhm < fwhm_range[1])
+
+
+def near_saturated(positions, saturated, r_core=5, r_factor=20):
+    """Mask of the detections that are saturated stars or close to one.
+
+    A saturated star is a group of saturated pixels with a detection within
+    `r_core` pixels (groups without detections, e.g. bad rows, are ignored). Its
+    halo and diffraction spikes produce detections that can look like stars, and
+    they reach further the brighter the star, as does its saturated core. So
+    detections within `r_factor * sqrt(number of saturated pixels of the star)` of
+    its center are excluded.
+
+    r_factor = 20 was chosen from DIPOL wide-field frames of Mrk 421 and OP 313
+    with all detections classified by eye: the artifacts of saturated stars
+    (halo structures, spike fragments) were within 14.4 sqrt(N) of them, and all
+    real objects beyond 23 sqrt(N). In fields with many stars (frames of all
+    instruments with saturated stars) it removes ~16% of the real stars, those
+    near saturated ones, without changing the image fwhm (within 25% of that of
+    the catalog stars in all of them).
+    """
+    labels, _ = ndimage.label(ndimage.binary_dilation(saturated, iterations=r_core))
+    x, y = np.round(positions).astype(int).T
+    stars = np.unique(labels[y, x])
+    stars = stars[stars > 0]
+    if len(stars) == 0:
+        return np.zeros(len(positions), dtype=bool)
+    n_sat = ndimage.sum(saturated, labels, stars)
+    yc, xc = np.transpose(ndimage.center_of_mass(saturated, labels, stars))
+    dist = np.hypot(positions[:, 0, None] - xc, positions[:, 1, None] - yc)
+    return np.any(dist < r_factor*np.sqrt(n_sat), axis=1)
 
 
 def get_segmentation(imgdata_bkg_substracted, threshold, fwhm=1.0, kernel_size=None, npixels=64, deblend=True, mask=None):
