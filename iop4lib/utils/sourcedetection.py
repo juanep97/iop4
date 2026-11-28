@@ -107,7 +107,7 @@ def is_star_like(fwhm, elongation, max_elongation=2, fwhm_range=(0.4*u.arcsec, 1
     while satellite trails, halos of bright stars and blends are elongated or much
     wider. `fwhm` must be convertible to arcsec (under enabled equivalencies).
 
-    It rejects most artifacts (with false negative rate ~0.0-0.3, depending on the
+    It rejects most artifacts (with false negative rate ~0.1-0.3, depending on the
     instrument) and a few percent of the real stars (false positive rate
     ~0.02-0.1). Works well with cosmic rays and hot pixels but does not work
     with very bright star artifacts (saturated cores etc).
