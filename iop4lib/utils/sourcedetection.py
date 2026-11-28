@@ -99,6 +99,35 @@ def get_cat_sources_from_segment_map(segment_map, imgdata_bkg_substracted, convo
     pos = np.transpose((tb['xcentroid'], tb['ycentroid']))
     return cat, pos, tb
 
+def get_segmentation(imgdata_bkg_substracted, threshold, fwhm=1.0, kernel_size=None, npixels=64, deblend=True, mask=None):
+    """
+    Given the image with the background substracted, convolve it with a kernel (smooth it) and 
+    find the segmentation map.
+    
+    Return the segemented map and the convolved image.
+    """
+    
+    if kernel_size is None:
+        kernel_size = 2*int(fwhm)+1
+
+    if kernel_size < 30:
+        fconv = convolve
+    else:
+        fconv = convolve_fft
+
+    kernel = make_2dgaussian_kernel(fwhm, size=kernel_size)
+    convolved_data = fconv(imgdata_bkg_substracted, kernel)
+
+    if deblend:
+        finder = SourceFinder(npixels=npixels, deblend=deblend, progress_bar=False)
+        segment_map = finder(convolved_data, threshold)
+    else:
+        segment_map = detect_sources(convolved_data, threshold, npixels=npixels)
+
+    if mask is not None:
+        segment_map.remove_masked_labels(mask)
+
+    return segment_map, convolved_data
 
 def is_star_like(fwhm, elongation, max_elongation=2, fwhm_range=(0.4*u.arcsec, 10*u.arcsec)):
     """Mask of the detections that are not artifacts, according to fwhm and elongation.
@@ -143,38 +172,7 @@ def near_saturated(positions, saturated, r_core=5, r_factor=8):
     yc, xc = np.transpose(ndimage.center_of_mass(saturated, labels, stars))
     dist = np.hypot(positions[:, 0, None] - xc, positions[:, 1, None] - yc)
     return np.any(dist < r_factor*np.sqrt(n_sat), axis=1)
-
-
-def get_segmentation(imgdata_bkg_substracted, threshold, fwhm=1.0, kernel_size=None, npixels=64, deblend=True, mask=None):
-    """
-    Given the image with the background substracted, convolve it with a kernel (smooth it) and 
-    find the segmentation map.
     
-    Return the segemented map and the convolved image.
-    """
-    
-    if kernel_size is None:
-        kernel_size = 2*int(fwhm)+1
-
-    if kernel_size < 30:
-        fconv = convolve
-    else:
-        fconv = convolve_fft
-
-    kernel = make_2dgaussian_kernel(fwhm, size=kernel_size)
-    convolved_data = fconv(imgdata_bkg_substracted, kernel)
-
-    if deblend:
-        finder = SourceFinder(npixels=npixels, deblend=deblend, progress_bar=False)
-        segment_map = finder(convolved_data, threshold)
-    else:
-        segment_map = detect_sources(convolved_data, threshold, npixels=npixels)
-
-    if mask is not None:
-        segment_map.remove_masked_labels(mask)
-
-    return segment_map, convolved_data
-
 def mask_other_sources_from_centroids(data, r, fwhm, exclude=None):
     
     # bkg_box_size = next_odd(10*fwhm)
