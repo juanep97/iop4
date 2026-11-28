@@ -56,7 +56,7 @@ class DIPOL(InstrumentHWP):
     
     gain_e_adu = 1
 
-    saturation_level = 65000 # it saturates at 65532
+    saturation_level = 65000 # saturates at 65532; a bit lower to include stars peaking just below it
 
     required_masters = ['masterbias', 'masterflat', 'masterdark']
 
