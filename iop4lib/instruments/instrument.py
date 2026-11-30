@@ -652,7 +652,6 @@ class Instrument(metaclass=ABCMeta):
         with u.set_enabled_equivalencies(redf.pixscale_equiv):
 
             if use_cutout:
-                # cutout_size = 10 * fwhm_median.to_value('pix')
                 cutout_size = next_odd((12*u.arcsec).to_value('pix')) 
                 logger.debug(f"cutout_size = {cutout_size:.1f}")
             
@@ -680,67 +679,81 @@ class Instrument(metaclass=ABCMeta):
 
                         logger.debug(f"wcs_pos = {wcs_pos}")
 
-                        box_size = next_odd((12*u.arcsec).to_value('pix'))
+                        # The WCS can be offsetted from the real position (up to 1.5 x fwhm in some images).
+                        # Best seeing (in R) can be ~0.4'', worst ~7'', but 90% of the times it will be better than ~4''.
+                        # So we set a box_size that leaves room for a 1.5 x fwhm jump, with some (0.5x) margin, 
+                        # within a min (4x best) and max (1.5x worst).
+
+                        box_size = next_odd(np.clip(
+                            4*fwhm_median.to_value('pix'),
+                            (4*0.4*u.arcsec).to_value('pix'),
+                            (10*u.arcsec).to_value('pix')
+                        ))
 
                         logger.debug(f"box_size = {box_size:.1f}")
 
                         if redf.has_pairs:
                             box_size_max = next_odd(np.linalg.norm(redf.hint_disp_sign_mean))
                             box_size = min(box_size, box_size_max)
-
                             logger.debug(f"has pairs = True -> clipped to box_size_max = {box_size_max:.1f}")
 
-                        if use_cutout:
-                            if box_size > cutout_size:
-                                box_size = cutout_size
-
-                                logger.debug("working inside a cutout, clipped box_size to cutout_size")
+                        if use_cutout and box_size > cutout_size:
+                            box_size = cutout_size
+                            logger.debug("working inside a cutout, clipped box_size to cutout_size")
 
                         logger.debug(f"box_size = {box_size:.1f}")
 
                         if overlaps_border(wcs_pos_orig, (box_size, box_size), img.shape):
                             raise Exception(f"{redf} {astrosource} {pairs}: box overlaps with image border, skipping")
 
-                        logger.debug("fitting with centroid_com")
+                        def fit_2dg(pos1, label):
+                            """helper func to fir 2d gaussian centroid in a box centered on pos1"""
 
-                        c_com = centroid_sources(data, xpos=wcs_pos[0], ypos=wcs_pos[1], box_size=box_size, centroid_func=centroid_com)
-                        c_com = np.array(c_com).reshape(2)
-
-                        logger.debug(f"c_com = {c_com}")
-
-                        # attempt to fit 2dg to c_com, then to wcs_pos, and if neither works, default to wcs_pos
-
-                        c2 = wcs_pos
-
-                        for pos1, label in [(c_com, 'c_com'), (wcs_pos, 'wcs_pos')]:
-
-                            logger.debug(f"fitting centroid_2dg with {label}")
+                            sigma_kernel = next_odd(fwhm_median.to_value('pix')/2)
+                            data_smooth = apply_gaussian_smooth(data, sigma_kernel)
+                            
+                            logger.debug(f"fitting centroid_2dg with {label} {pos1}")
 
                             with warnings.catch_warnings(record=True) as fit_warnings:
-                                # sigma_kernel = next_odd(box_size/2)
-                                sigma_kernel = next_odd(fwhm_median.to_value('pix')/2)
-                                data_smooth = apply_gaussian_smooth(data, sigma_kernel)
-                                c_2dg = centroid_sources(data_smooth, xpos=pos1[0], ypos=pos1[1], box_size=box_size, centroid_func=centroid_2dg)
-                                c_2dg = np.array(c_2dg).reshape(2)
-                            
+                                try:
+                                    c_2dg = centroid_sources(data_smooth, xpos=pos1[0], ypos=pos1[1], box_size=box_size, centroid_func=centroid_2dg)
+                                    c_2dg = np.array(c_2dg).reshape(2)
+                                except Exception as e:
+                                    logger.debug(f"centroid_2dg failed from {label}: {e}")
+                                    return None
+
                             logger.debug(f"c_2dg = {c_2dg}")
 
                             if fit_warnings:
                                 logger.warning("centroid_2dg emitted warnings, might have failed:")
                                 for warning in fit_warnings:
                                     warnings.warn(str(warning.message), warning.category)
-                                continue
+                                return None
 
-                            jumped_outside = not np.all((0 < c_2dg) & (c_2dg < box_size))
-                            
-                            if jumped_outside:
+                            if not np.all(np.abs(c_2dg - np.array(pos1)) < box_size/2):
                                 logger.warning("centroid_2dg jumped outside fit box")
-                                continue
+                                return None
 
-                            c2 = c_2dg
-                            break
+                            return c_2dg
+
+                        # fit a 2d gaussian in a box centered on the wcs position
+
+                        c2 = fit_2dg(wcs_pos, 'wcs_pos')
+
+                        # if that fails, try starting from the centre of mass
+
+                        if c2 is None:
+                            c_com = centroid_sources(data, xpos=wcs_pos[0], ypos=wcs_pos[1], box_size=box_size, centroid_func=centroid_com)
+                            c2 = fit_2dg(np.array(c_com).reshape(2), 'c_com')
+
+                        # if neither works, default to wcs_pos
+
+                        if c2 is None:
+                            c2 = wcs_pos
 
                         logger.debug(f"c2 = {c2}")
+
+                        # fit the fwhm
 
                         logger.debug("fitting fwhm to c2")
 
@@ -774,11 +787,6 @@ class Instrument(metaclass=ABCMeta):
                         if use_cutout:
                             c2 = cutout.to_original_position(c2)
 
-                        # TODO
-                        # fwhm should smaller than box_size to be valid...
-                        # perhaps try to fit_fwhm in c2 then in wcs_pos
-                        # like we did above for c2 itself
-                            
                         centroids_and_fwhms_dict[(astrosource, pairs)] = CentroidFwhmTuple(c2, fwhm)
                         wcs_offsets[pairs].append(np.array(c2) - np.array(wcs_pos_orig))
 
