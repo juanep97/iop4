@@ -1145,18 +1145,35 @@ class DIPOL(InstrumentHWP):
             - CPA: zero-angle (deg)
         """
 
-        # Values in R (used for all bands; B and V have too few standards), fitted
-        # per period (q_inst, u_inst and CPA together) on the polarization
-        # standards 2023-09 .. 2026-11. Periods: change points of the nightly
-        # u_inst (Bayesian blocks), each with >= 3 different standards; a period
-        # starts on its first night with standards. Values in % and degrees,
-        # errors are those of the fit.
+        # Values in R (used for all bands; B and V have too few standards) from
+        # polarization standards 2023-09 .. 2026-11. Periods are change points
+        # (Bayesian blocks, p0 = 0.1) of the nightly averages of q_inst and of
+        # u_inst, computed with one CPA for all; blocks with < 3 different
+        # standards are merged into the neighbour with the closer u_inst. After
+        # blocks are formed, q_inst, u_inst and CPA are fitted together to the
+        # results of each period, and each error is scaled by sqrt(rchi2) of the
+        # nightly values around the fitted value (if rchi2 > 1). Manual tweaks:
+        # - Forced a boundary at 2023-09-28 by hand (known mirror cleaning
+        #   date), although it leaves the period with 2 standards. The merging
+        #   rule was joining the nights after it with those before it
+        #   (rchi2 > 50 in q_inst).
+        # - The night 2024-05-03 was automatically merged with the next period
+        #   (rchi2 ~30 in u_inst); it was changed to merge with the previous
+        #   one, with which it agrees better.
+        # Mirrors were possibly also cleaned on 2024-01-23, but no standards
+        # were observed between 2024-01-12 and 2024-05-03.
         periods = [
+            # Values in % and degrees.
             # start (UTC)        q_inst  dq    u_inst  du    CPA   dCPA
-            ("2000-01-01 12:00", +0.00, 0.02, -3.79, 0.01, 42.4, 0.1),
-            ("2023-10-25 12:00", +0.10, 0.02, -4.11, 0.02, 42.5, 0.1),
-            ("2025-10-18 12:00", +0.04, 0.06, -4.51, 0.04, 42.8, 0.4),
-            ("2026-06-28 12:00", -0.03, 0.05, -4.81, 0.04, 43.1, 0.3),
+            ("2000-01-01 12:00", +0.17, 0.04, -3.79, 0.05, 43.0, 0.3),
+            ("2023-09-28 12:00", +0.08, 0.07, -3.74, 0.04, 41.5, 0.4),  # mirror cleaning
+            ("2023-10-25 12:00", +0.14, 0.03, -4.10, 0.02, 42.2, 0.1),
+            ("2024-08-07 12:00", -0.15, 0.05, -4.06, 0.04, 44.1, 0.3),
+            ("2024-09-23 12:00", -0.03, 0.07, -4.28, 0.04, 43.6, 0.2),
+            ("2025-10-18 12:00", +0.12, 0.08, -4.52, 0.10, 42.5, 0.7),
+            ("2025-10-24 12:00", -0.10, 0.05, -4.55, 0.06, 43.8, 0.3),
+            ("2026-09-20 12:00", -0.15, 0.05, -4.97, 0.02, 44.0, 0.2),
+            ("2026-10-28 12:00", -0.29, 0.04, -4.93, 0.04, 44.3, 0.3),
         ]
 
         _, q, dq, u, du, cpa, dcpa = [p for p in periods if Time(p[0]).jd <= reducedfit.juliandate][-1]
